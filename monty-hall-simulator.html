@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>蒙提霍爾問題模擬器</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .door {
+            perspective: 1000px;
+            cursor: pointer;
+            transition: transform 0.3s;
+        }
+        .door:hover {
+            transform: translateY(-5px);
+        }
+        .door-inner {
+            position: relative;
+            width: 100%;
+            height: 200px;
+            text-align: center;
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d;
+        }
+        .door.open .door-inner {
+            transform: rotateY(180deg);
+        }
+        .door-front, .door-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3.5rem;
+            border-radius: 0.75rem;
+            border: 3px solid #d1d5db;
+        }
+        .door-front {
+            background-color: #f9f2e7; /* 預設奶油木色 */
+            color: #4b5563;
+            z-index: 2;
+        }
+        .door-back {
+            background-color: #f8fafc; /* 開門後極淺灰 */
+            transform: rotateY(180deg);
+            z-index: 1;
+            border-color: #e2e8f0;
+            
+            /* 核心改進：除非門是開的，否則背面內容在物理上完全隱藏 */
+            visibility: hidden; 
+            transition: background-color 0.3s ease;
+        }
+        
+        .door.open .door-back {
+            visibility: visible; /* 只有開門時才可見 */
+        }
+        
+        .prize-content {
+            opacity: 0;
+            transition: opacity 0.3s ease 0.2s; /* 稍微延遲顯示獎品，增加驚喜感也更安全 */
+        }
+        .door.open .prize-content {
+            opacity: 1;
+        }
+
+        /* 選中狀態：琥珀金 */
+        .door.selected .door-front {
+            border-color: #d97706; 
+            background-color: #fcd34d; 
+            box-shadow: 0 0 20px rgba(217, 119, 6, 0.4);
+        }
+
+        /* 選中的門在打開後的背面樣式 */
+        .door.selected .door-back {
+            background-color: #e2e8f0; 
+            border-color: #94a3b8;
+        }
+
+        /* 重置中禁用點擊 */
+        .pointer-none {
+            pointer-events: none !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen py-8 px-4">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">蒙提霍爾問題模擬器</h1>
+            <p class="text-gray-600">三門問題：換？還是不換？讓數學告訴你答案。</p>
+        </header>
+
+        <!-- 遊戲互動區 -->
+        <section class="bg-white rounded-2xl shadow-xl p-6 mb-8 relative">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold text-gray-700">互動遊戲模式</h2>
+                <button id="reset-btn" onclick="resetGame()" class="text-sm bg-gray-100 hover:bg-gray-200 text-gray-600 py-1 px-4 rounded-full transition disabled:opacity-50">重新開始</button>
+            </div>
+
+            <div id="game-message" class="text-center text-lg font-medium text-blue-600 mb-6 min-h-[1.5rem]">
+                請從下方三扇門中選擇一扇！
+            </div>
+
+            <div id="door-container" class="grid grid-cols-3 gap-6 mb-8">
+                <!-- 1 號門 -->
+                <div id="door-0" class="door" onclick="handleDoorClick(0)">
+                    <div class="door-inner">
+                        <div class="door-front">🚪</div>
+                        <div class="door-back">
+                            <span id="content-0" class="prize-content"></span>
+                        </div>
+                    </div>
+                    <div class="text-center mt-3 font-bold text-gray-400">1 號門</div>
+                </div>
+                <!-- 2 號門 -->
+                <div id="door-1" class="door" onclick="handleDoorClick(1)">
+                    <div class="door-inner">
+                        <div class="door-front">🚪</div>
+                        <div class="door-back">
+                            <span id="content-1" class="prize-content"></span>
+                        </div>
+                    </div>
+                    <div class="text-center mt-3 font-bold text-gray-400">2 號門</div>
+                </div>
+                <!-- 3 號門 -->
+                <div id="door-2" class="door" onclick="handleDoorClick(2)">
+                    <div class="door-inner">
+                        <div class="door-front">🚪</div>
+                        <div class="door-back">
+                            <span id="content-2" class="prize-content"></span>
+                        </div>
+                    </div>
+                    <div class="text-center mt-3 font-bold text-gray-400">3 號門</div>
+                </div>
+            </div>
+
+            <!-- 操作按鈕 -->
+            <div id="choice-controls" class="hidden flex justify-center gap-4">
+                <button onclick="confirmChoice(true)" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-xl transition shadow-lg transform hover:scale-105">
+                    我要換門！
+                </button>
+                <button onclick="confirmChoice(false)" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-xl transition shadow-lg transform hover:scale-105">
+                    維持原狀
+                </button>
+            </div>
+        </section>
+
+        <!-- 數據分析區 -->
+        <section class="grid md:grid-cols-2 gap-8">
+            <div class="bg-white rounded-2xl shadow-xl p-6">
+                <h2 class="text-xl font-bold text-gray-700 mb-4">大數據自動模擬 (1,000次)</h2>
+                <p class="text-sm text-gray-500 mb-6">模擬「換門」與「不換門」各 1,000 次的結果。</p>
+                
+                <button onclick="runMassiveSimulation()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition mb-6 shadow-md">
+                    執行 1000 次模擬
+                </button>
+
+                <div class="space-y-4">
+                    <div class="flex justify-between items-center p-3 bg-green-50 rounded-lg">
+                        <span class="font-bold text-green-700">換門中獎率</span>
+                        <span id="switch-rate" class="text-xl font-mono font-bold text-green-600">--%</span>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
+                        <span class="font-bold text-blue-700">不換門中獎率</span>
+                        <span id="stay-rate" class="text-xl font-mono font-bold text-blue-600">--%</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-xl p-6">
+                <h2 class="text-xl font-bold text-gray-700 mb-4">機率分佈圖</h2>
+                <canvas id="statsChart" height="200"></canvas>
+            </div>
+        </section>
+
+        <!-- 底部筆記 -->
+        <footer class="mt-12 bg-gray-800 text-gray-300 rounded-2xl p-8">
+            <h3 class="text-xl font-bold text-white mb-4">💡 數學老師的筆記</h3>
+            <p class="mb-4">為什麼換門的機率是 $2/3$？</p>
+            <ul class="list-disc list-inside space-y-2 text-sm leading-relaxed">
+                <li>一開始選中汽車機率是 $1/3$，選中山羊機率是 $2/3$。</li>
+                <li>若先選中山羊，主持人打開另一山羊門，換門<b>必贏</b>。</li>
+                <li>若先選中汽車，換門<b>必輸</b>。</li>
+                <li>因為選中山羊的機會高，換門能把失敗轉為勝利。</li>
+            </ul>
+        </footer>
+
+        <!-- GitHub 連結 -->
+        <div class="mt-8 mb-12 flex flex-col sm:flex-row justify-center items-center gap-8 text-sm text-gray-400">
+            <a href="https://github.com/kenchou2006/CLUT-Math-Homework/blob/main/monty-hall-simulator.md" target="_blank" class="flex items-center gap-2 hover:text-gray-700 transition-colors duration-200 group">
+                <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>
+                <span class="font-medium group-hover:underline text-base text-gray-500">AI Prompt</span>
+            </a>
+            <a href="https://github.com/kenchou2006/CLUT-Math-Homework/blob/main/monty-hall-simulator.html" target="_blank" class="flex items-center gap-2 hover:text-gray-700 transition-colors duration-200 group">
+                <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.042-1.416-4.042-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+                <span class="font-medium group-hover:underline text-base text-gray-500">Source Code</span>
+            </a>
+        </div>
+    </div>
+
+    <script>
+        let carPosition;
+        let userSelectedDoor = null;
+        let revealedGoatDoor = null;
+        let gameStatus = 'initializing';
+        let chartInstance = null;
+
+        /**
+         * 執行資料更新
+         */
+        function performShuffle() {
+            if (gameStatus === 'picking') return;
+
+            carPosition = Math.floor(Math.random() * 3);
+            userSelectedDoor = null;
+            revealedGoatDoor = null;
+            
+            // 寫入數據
+            for (let i = 0; i < 3; i++) {
+                document.getElementById(`content-${i}`).innerText = (i === carPosition) ? '🚗' : '🐐';
+            }
+
+            document.getElementById('game-message').innerText = "準備好了！請選擇一扇門。";
+            document.getElementById('game-message').className = "text-center text-lg font-medium text-blue-600 mb-6 min-h-[1.5rem]";
+            document.getElementById('reset-btn').disabled = false;
+            document.getElementById('door-container').classList.remove('pointer-none');
+            gameStatus = 'picking';
+        }
+
+        /**
+         * 重置遊戲：最高強度視覺隔離
+         */
+        function resetGame() {
+            if (gameStatus === 'initializing') return;
+            
+            const resetBtn = document.getElementById('reset-btn');
+            const container = document.getElementById('door-container');
+            
+            resetBtn.disabled = true;
+            container.classList.add('pointer-none'); 
+            gameStatus = 'initializing';
+
+            // 1. 強制清空所有獎品內容文字 (同步執行)
+            // 由於 CSS 設有 visibility: hidden，即使清空文字也會在背面消失
+            for (let i = 0; i < 3; i++) {
+                document.getElementById(`content-${i}`).innerText = "";
+            }
+
+            document.getElementById('game-message').innerText = "正在重新準備獎品...";
+            document.getElementById('game-message').className = "text-center text-lg font-medium text-gray-400 mb-6 min-h-[1.5rem]";
+            document.getElementById('choice-controls').classList.add('hidden');
+
+            const openDoors = document.querySelectorAll('.door.open');
+            const doors = document.querySelectorAll('.door');
+
+            // 2. 如果目前沒有開門，立即重設
+            if (openDoors.length === 0) {
+                doors.forEach(d => d.classList.remove('selected'));
+                setTimeout(performShuffle, 50); // 極短延遲確保渲染
+                return;
+            }
+
+            // 3. 監聽動畫結束
+            let hasReset = false;
+            const safetyTimer = setTimeout(() => {
+                if (!hasReset) {
+                    hasReset = true;
+                    performShuffle();
+                }
+            }, 700); 
+
+            const targetDoor = openDoors[0].querySelector('.door-inner');
+            const handleTransition = (e) => {
+                if (e.propertyName === 'transform' && !hasReset) {
+                    hasReset = true;
+                    clearTimeout(safetyTimer);
+                    performShuffle();
+                }
+            };
+
+            targetDoor.addEventListener('transitionend', handleTransition, { once: true });
+            targetDoor.addEventListener('transitioncancel', handleTransition, { once: true });
+
+            // 4. 執行視覺關門
+            doors.forEach(d => d.classList.remove('open', 'selected'));
+        }
+
+        function handleDoorClick(index) {
+            if (gameStatus !== 'picking') return;
+
+            userSelectedDoor = index;
+            gameStatus = 'deciding';
+            document.getElementById(`door-${index}`).classList.add('selected');
+
+            const possibleGoatDoors = [0, 1, 2].filter(i => i !== carPosition && i !== userSelectedDoor);
+            revealedGoatDoor = possibleGoatDoors[Math.floor(Math.random() * possibleGoatDoors.length)];
+            
+            setTimeout(() => {
+                document.getElementById(`door-${revealedGoatDoor}`).classList.add('open');
+                document.getElementById('game-message').innerText = `主持人打開了 ${revealedGoatDoor + 1} 號門是山羊！你要「換門」還是「維持原狀」？`;
+                document.getElementById('choice-controls').classList.remove('hidden');
+            }, 300);
+        }
+
+        function confirmChoice(shouldSwitch) {
+            if (gameStatus !== 'deciding') return;
+
+            if (shouldSwitch) {
+                const oldSelection = userSelectedDoor;
+                const otherDoor = [0, 1, 2].find(i => i !== userSelectedDoor && i !== revealedGoatDoor);
+                userSelectedDoor = otherDoor;
+                document.getElementById(`door-${oldSelection}`).classList.remove('selected');
+                document.getElementById(`door-${userSelectedDoor}`).classList.add('selected');
+            }
+
+            gameStatus = 'finished';
+            document.getElementById('choice-controls').classList.add('hidden');
+
+            setTimeout(() => {
+                for (let i = 0; i < 3; i++) {
+                    document.getElementById(`door-${i}`).classList.add('open');
+                }
+                if (userSelectedDoor === carPosition) {
+                    document.getElementById('game-message').innerText = "太棒了！你贏得了一輛汽車 🚗！";
+                    document.getElementById('game-message').className = "text-center text-2xl font-bold text-green-600 mb-6";
+                } else {
+                    document.getElementById('game-message').innerText = "哎呀，這是一隻山羊 🐐。";
+                    document.getElementById('game-message').className = "text-center text-2xl font-bold text-red-600 mb-6";
+                }
+            }, 300);
+        }
+
+        function runMassiveSimulation() {
+            const trials = 1000;
+            let stayWins = 0;
+            let switchWins = 0;
+            for (let i = 0; i < trials; i++) {
+                const car = Math.floor(Math.random() * 3);
+                const pick = Math.floor(Math.random() * 3);
+                if (pick === car) stayWins++;
+                if (pick !== car) switchWins++;
+            }
+            document.getElementById('stay-rate').innerText = `${((stayWins/trials)*100).toFixed(1)}%`;
+            document.getElementById('switch-rate').innerText = `${((switchWins/trials)*100).toFixed(1)}%`;
+            updateChart(stayWins, switchWins);
+        }
+
+        function updateChart(stayWins, switchWins) {
+            const ctx = document.getElementById('statsChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['不換門 (Stay)', '換門 (Switch)'],
+                    datasets: [{
+                        label: '中獎次數',
+                        data: [stayWins, switchWins],
+                        backgroundColor: ['rgba(59, 130, 246, 0.7)', 'rgba(34, 197, 94, 0.7)'],
+                        borderColor: ['rgb(59, 130, 246)', 'rgb(34, 197, 94)'],
+                        borderWidth: 2,
+                        borderRadius: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: { y: { beginAtZero: true, max: 1000 } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        window.onload = () => {
+            performShuffle();
+            updateChart(0, 0);
+        };
+    </script>
+</body>
+</html>
