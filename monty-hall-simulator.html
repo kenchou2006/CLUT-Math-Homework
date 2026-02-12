@@ -57,7 +57,7 @@
             z-index: 1;
             border-color: #e2e8f0;
             
-            /* 核心改進：除非門是開的，否則背面內容在物理上完全隱藏 */
+            /* 核心防作弊：除非門是開的，否則背面內容在物理上完全隱藏 */
             visibility: hidden; 
             transition: background-color 0.3s ease;
         }
@@ -68,7 +68,7 @@
         
         .prize-content {
             opacity: 0;
-            transition: opacity 0.3s ease 0.2s; /* 稍微延遲顯示獎品，增加驚喜感也更安全 */
+            transition: opacity 0.3s ease 0.2s; /* 稍微延遲顯示獎品 */
         }
         .door.open .prize-content {
             opacity: 1;
@@ -81,7 +81,7 @@
             box-shadow: 0 0 20px rgba(217, 119, 6, 0.4);
         }
 
-        /* 選中的門在打開後的背面樣式 */
+        /* 選中的門在打開後的背面樣式：比其他開門稍微深一點點 */
         .door.selected .door-back {
             background-color: #e2e8f0; 
             border-color: #94a3b8;
@@ -218,8 +218,10 @@
 
         /**
          * 執行資料更新
+         * @param {string} customMsg - 可自定義完成洗牌後的訊息
          */
-        function performShuffle() {
+        function performShuffle(customMsg) {
+            // 防止重複觸發
             if (gameStatus === 'picking') return;
 
             carPosition = Math.floor(Math.random() * 3);
@@ -231,8 +233,10 @@
                 document.getElementById(`content-${i}`).innerText = (i === carPosition) ? '🚗' : '🐐';
             }
 
-            document.getElementById('game-message').innerText = "準備好了！請選擇一扇門。";
+            // 使用傳入的訊息，否則預設為 "準備好了！請選擇一扇門。"
+            document.getElementById('game-message').innerText = customMsg || "準備好了！請選擇一扇門。";
             document.getElementById('game-message').className = "text-center text-lg font-medium text-blue-600 mb-6 min-h-[1.5rem]";
+            
             document.getElementById('reset-btn').disabled = false;
             document.getElementById('door-container').classList.remove('pointer-none');
             gameStatus = 'picking';
@@ -251,8 +255,7 @@
             container.classList.add('pointer-none'); 
             gameStatus = 'initializing';
 
-            // 1. 強制清空所有獎品內容文字 (同步執行)
-            // 由於 CSS 設有 visibility: hidden，即使清空文字也會在背面消失
+            // 強制清空所有獎品內容文字 (同步執行)
             for (let i = 0; i < 3; i++) {
                 document.getElementById(`content-${i}`).innerText = "";
             }
@@ -264,14 +267,14 @@
             const openDoors = document.querySelectorAll('.door.open');
             const doors = document.querySelectorAll('.door');
 
-            // 2. 如果目前沒有開門，立即重設
+            // 如果目前沒有開門，立即重設
             if (openDoors.length === 0) {
                 doors.forEach(d => d.classList.remove('selected'));
-                setTimeout(performShuffle, 50); // 極短延遲確保渲染
+                setTimeout(() => performShuffle(), 50); 
                 return;
             }
 
-            // 3. 監聽動畫結束
+            // 監聽動畫結束
             let hasReset = false;
             const safetyTimer = setTimeout(() => {
                 if (!hasReset) {
@@ -292,7 +295,7 @@
             targetDoor.addEventListener('transitionend', handleTransition, { once: true });
             targetDoor.addEventListener('transitioncancel', handleTransition, { once: true });
 
-            // 4. 執行視覺關門
+            // 執行視覺關門
             doors.forEach(d => d.classList.remove('open', 'selected'));
         }
 
@@ -381,7 +384,8 @@
         }
 
         window.onload = () => {
-            performShuffle();
+            // 初次載入，傳入特定訊息
+            performShuffle("請從下方三扇門中選擇一扇！");
             updateChart(0, 0);
         };
     </script>
